@@ -36,6 +36,8 @@ export interface ResetPasswordRequestDto {
 
 export interface ConnectSpotifyRequestDto {
   spotifyId: string;
+  /** `account_id` from /v1/me (Web API, May 2026) — the identifier to link accounts on. */
+  spotifyAccountId?: string;
   spotifyAccessToken: string;
   spotifyRefreshToken: string;
   spotifyTokenExpiresAt: number;

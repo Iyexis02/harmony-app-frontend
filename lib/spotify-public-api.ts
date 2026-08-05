@@ -8,7 +8,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
  */
 export async function searchArtists(
   query: string,
-  limit: number = 20,
+  limit: number = 10,
   offset: number = 0
 ): Promise<ArtistSearchResult> {
   if (!query.trim()) {
@@ -36,7 +36,7 @@ export async function searchArtists(
  */
 export async function searchTracks(
   query: string,
-  limit: number = 20,
+  limit: number = 10,
   offset: number = 0
 ): Promise<TrackSearchResult> {
   if (!query.trim()) {

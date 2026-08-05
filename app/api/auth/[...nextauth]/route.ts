@@ -1,20 +1,9 @@
 // app/api/auth/[...nextauth]/route.ts
 import NextAuth, { type NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import SpotifyProvider from 'next-auth/providers/spotify';
 
 import { loginWithEmail } from '@/app/serverActions/auth';
-import { SpotifyUserDto } from '@/types';
 
-type TokenStore = {
-  spotifyId: string | undefined;
-  email: string | undefined;
-  name: string | null | undefined;
-  spotifyAccessToken: string | undefined;
-  spotifyRefreshToken: string | undefined;
-  spotifyTokenExpiresAt: number | undefined;
-  imageUrl?: string | null;
-};
 
 /**
  * Decodes the payload of a JWT without verifying its signature.
@@ -26,39 +15,6 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
-
-async function storeTokens({
-  spotifyId,
-  email,
-  name,
-  spotifyAccessToken,
-  spotifyRefreshToken,
-  spotifyTokenExpiresAt,
-  imageUrl,
-}: TokenStore): Promise<SpotifyUserDto> {
-  // FIX: body should not be inside headers
-  const response = await fetch(`${process.env.BACKEND_API_URL}/api/v1/auth/spotify-login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      spotifyId,
-      email,
-      name,
-      spotifyAccessToken,
-      spotifyRefreshToken,
-      spotifyTokenExpiresAt,
-      imageUrl,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to store tokens');
-  }
-
-  return response.json();
 }
 
 /**
@@ -118,15 +74,6 @@ export const authOptions: NextAuthOptions = {
     signIn: '/login',
   },
   providers: [
-    SpotifyProvider({
-      clientId: process.env.SPOTIFY_CLIENT_ID as string,
-      clientSecret: process.env.SPOTIFY_CLIENT_SECRET as string,
-      authorization: {
-        params: {
-          scope: 'user-read-email user-read-private user-top-read user-read-recently-played',
-        },
-      },
-    }),
     CredentialsProvider({
       id: 'email-password',
       name: 'Email and Password',
@@ -192,35 +139,9 @@ export const authOptions: NextAuthOptions = {
           return token;
         }
 
-        // Handle Spotify OAuth
-        if (account.provider === 'spotify' && profile) {
-
-          token.spotifyAccessToken = account.access_token;
-          token.spotifyRefreshToken = account.refresh_token;
-          token.spotifyTokenExpires = account.expires_at ? account.expires_at * 1000 : 0;
-          token.authProvider = 'SPOTIFY';
-
-          try {
-            const spotifyUser = await storeTokens({
-              spotifyId: account?.providerAccountId,
-              email: profile.email,
-              name: user?.name,
-              spotifyAccessToken: account.access_token,
-              spotifyRefreshToken: account.refresh_token,
-              spotifyTokenExpiresAt: account.expires_at ? account.expires_at * 1000 : 0,
-              imageUrl: user?.image,
-            });
-
-            token.appJwt = spotifyUser.token;
-            token.userId = spotifyUser.userId;
-            token.emailVerified = spotifyUser.emailVerified;
-            token.registrationStage = spotifyUser.registrationStage;
-          } catch (error) {
-            console.error('Error storing tokens:', error);
-          }
-
-          return token;
-        }
+        // Signing in with Spotify is gone: since February 2026 the Web API no longer
+        // returns the user's email, which the backend requires to create an account.
+        // Spotify is now linked to an existing email account via /api/spotify/connect.
       }
 
       // For email/password users, no token refresh needed
@@ -228,6 +149,9 @@ export const authOptions: NextAuthOptions = {
         return token;
       }
 
+      // Everything below only serves sessions minted before Spotify login was retired:
+      // their JWT still carries authProvider 'SPOTIFY' and rotating Spotify tokens. New
+      // sessions never reach this point. Remove once those sessions have expired.
       // For Spotify users, check if token needs refresh
       if (token.spotifyTokenExpires && Date.now() < (token.spotifyTokenExpires as number)) {
         return token;

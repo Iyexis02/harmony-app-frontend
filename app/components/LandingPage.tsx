@@ -1,6 +1,5 @@
 'use client';
 
-import { signIn } from 'next-auth/react';
 import Link from 'next/link';
 import { Music, Heart, Users, Headphones } from 'lucide-react';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
@@ -122,14 +121,6 @@ function Eyebrow({ children, bordered, glow }: EyebrowProps) {
   );
 }
 
-const spotifyBtn: CSSProperties = {
-  background: 'var(--v-spotify)',
-  color: '#fff',
-  fontWeight: 600,
-  border: 'none',
-  boxShadow:
-    '0 8px 20px -6px rgba(29,185,84,.4), inset 0 0 0 1px rgba(255,255,255,.1)',
-};
 
 const secondaryBtn: CSSProperties = {
   background: 'transparent',
@@ -164,8 +155,6 @@ const sizeXL: CSSProperties = { padding: '16px 32px', fontSize: 16, height: 58 }
 const sizeMD: CSSProperties = { padding: '11px 22px', fontSize: 14, height: 44 };
 
 export default function LandingPage() {
-  const onSpotify = () => signIn('spotify', { callbackUrl: '/onboarding' });
-
   return (
     <div className="relative min-h-screen">
       <div className="v-page-texture" />
@@ -204,16 +193,16 @@ export default function LandingPage() {
           <div
             className="w-full flex flex-col"
             style={{ maxWidth: 480, gap: 12, marginTop: 8 }}>
-            <button
-              onClick={onSpotify}
-              style={{ ...btnBase, ...sizeXL, ...spotifyBtn, width: '100%' }}>
-              <SpotifyIcon className="h-5 w-5" />
-              Continue with Spotify
-            </button>
             <Link
               href="/register"
-              style={{ ...btnBase, ...sizeXL, ...secondaryBtn, width: '100%' }}>
+              style={{ ...btnBase, ...sizeXL, ...primaryGoldBtn, width: '100%' }}>
               Begin with email
+            </Link>
+            <Link
+              href="/login"
+              style={{ ...btnBase, ...sizeXL, ...secondaryBtn, width: '100%' }}>
+              <SpotifyIcon className="h-5 w-5" />
+              Already here? Sign in and link Spotify
             </Link>
             <p
               className="v-mono"
@@ -372,17 +361,17 @@ export default function LandingPage() {
               maxWidth: 500,
               lineHeight: 1.6,
             }}>
-            Connect your music. Meet someone whose Wrapped would finish your sentence.
+            Sign up, link your music, and meet someone whose Wrapped would finish your sentence.
           </p>
-          <button
-            onClick={onSpotify}
+          <Link
+            href="/register"
             style={{ ...btnBase, ...sizeXL, ...primaryGoldBtn }}>
             <Music
               style={{ width: 18, height: 18, color: 'var(--v-ink)' }}
               strokeWidth={2.25}
             />
-            Begin with Spotify
-          </button>
+            Create your account
+          </Link>
         </div>
       </section>
 

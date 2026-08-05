@@ -10,7 +10,6 @@ import { Music, Mail, Lock, AlertCircle, Loader2 } from 'lucide-react';
 
 import { loginSchema, type LoginFormData } from '@/lib/authSchemas';
 import { RegistrationStage } from '@/app/enums/user/userEnum';
-import { SpotifyIcon } from '@/components/icons/SpotifyIcon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -84,10 +83,6 @@ function LoginContent() {
     }
   };
 
-  const handleSpotifySignIn = () => {
-    signIn('spotify', { callbackUrl: '/onboarding' });
-  };
-
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
       <div className="v-page-texture" />
@@ -154,24 +149,6 @@ function LoginContent() {
               <p className="text-sm text-destructive">{error}</p>
             </div>
           )}
-
-          {/* Spotify OAuth Button */}
-          <Button
-            onClick={handleSpotifySignIn}
-            size="lg"
-            disabled={isLoading}
-            className="w-full bg-[#1DB954] hover:bg-[#1ed760] text-white font-semibold py-6 rounded-lg shadow-md hover:shadow-lg transition-all duration-300 flex items-center justify-center gap-3">
-            <SpotifyIcon className="h-6 w-6" />
-            Continue with Spotify
-          </Button>
-
-          {/* Divider */}
-          <div className="relative">
-            <Separator className="my-4" />
-            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-sm text-muted-foreground">
-              or
-            </span>
-          </div>
 
           {/* Login Form */}
           <form onSubmit={form.handleSubmit(handleLogin)} className="space-y-4">

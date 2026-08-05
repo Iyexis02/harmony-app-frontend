@@ -1,7 +1,9 @@
 import { getServerSession } from 'next-auth';
+import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { STATE_COOKIE, VERIFIER_COOKIE } from '@/app/api/spotify/connect/route';
 import { connectSpotify } from '@/app/serverActions/auth';
 
 /**
@@ -26,6 +28,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get('code');
   const error = searchParams.get('error');
+  const state = searchParams.get('state');
 
   // User denied authorization
   if (error === 'access_denied') {
@@ -37,6 +40,22 @@ export async function GET(request: NextRequest) {
   if (!code) {
     return NextResponse.redirect(
       new URL('/profile/settings?error=no_code', process.env.NEXTAUTH_URL!)
+    );
+  }
+
+  // CSRF check: the state must match the one minted in /api/spotify/connect, and the
+  // PKCE verifier must still be present. Both cookies are cleared either way so a
+  // single authorization round trip cannot be replayed.
+  const cookieStore = await cookies();
+  const expectedState = cookieStore.get(STATE_COOKIE)?.value;
+  const codeVerifier = cookieStore.get(VERIFIER_COOKIE)?.value;
+  cookieStore.delete(STATE_COOKIE);
+  cookieStore.delete(VERIFIER_COOKIE);
+
+  if (!expectedState || !state || state !== expectedState || !codeVerifier) {
+    console.error('Spotify connect callback rejected: state/verifier mismatch');
+    return NextResponse.redirect(
+      new URL('/profile/settings?error=invalid_state', process.env.NEXTAUTH_URL!)
     );
   }
 
@@ -56,6 +75,7 @@ export async function GET(request: NextRequest) {
         grant_type: 'authorization_code',
         code,
         redirect_uri: `${process.env.NEXTAUTH_URL}/api/spotify/connect/callback`,
+        code_verifier: codeVerifier,
       }),
     });
 
@@ -85,9 +105,12 @@ export async function GET(request: NextRequest) {
 
     const profile = await profileResponse.json();
 
-    // Call our backend to connect the Spotify account
+    // Call our backend to connect the Spotify account. `account_id` (added to /v1/me in
+    // May 2026) is the identifier Spotify wants integrators to link on; `id` is still sent
+    // for display and for accounts connected before the field existed.
     const result = await connectSpotify({
       spotifyId: profile.id,
+      spotifyAccountId: profile.account_id ?? undefined,
       spotifyAccessToken: tokens.access_token,
       spotifyRefreshToken: tokens.refresh_token,
       spotifyTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
