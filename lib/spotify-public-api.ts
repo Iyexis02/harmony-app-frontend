@@ -4,11 +4,38 @@ import type { ArtistSearchResult, TrackSearchResult, GenreSeedsResponse, Spotify
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
 /**
+ * Spotify caps `/search` at 10 results per type (default 5) since February 2026 — larger
+ * limits are clamped, not rejected. Anything that used to show a 20-item page has to
+ * page through with `offset` instead.
+ */
+export const SPOTIFY_SEARCH_PAGE_SIZE = 10;
+
+/**
+ * Whether another page is worth requesting after `loadedCount` items.
+ *
+ * `next` is the authoritative signal, but the backend unwraps Spotify's paging object and
+ * has been seen to pass a null `next` through, so `total` is used as the fallback.
+ */
+export function hasMoreSearchResults(
+  page: { items: unknown[]; next: string | null; total: number },
+  loadedCount: number
+): boolean {
+  if (page.items.length === 0) return false;
+  if (page.next) return true;
+  return loadedCount < page.total;
+}
+
+/** Canonical public URL for an artist — the link back that Spotify attribution requires. */
+export function spotifyArtistUrl(artist: Pick<SpotifyArtist, 'id' | 'external_urls'>): string {
+  return artist.external_urls?.spotify ?? `https://open.spotify.com/artist/${artist.id}`;
+}
+
+/**
  * Search for artists by name/keyword (PUBLIC endpoint - no auth required)
  */
 export async function searchArtists(
   query: string,
-  limit: number = 10,
+  limit: number = SPOTIFY_SEARCH_PAGE_SIZE,
   offset: number = 0
 ): Promise<ArtistSearchResult> {
   if (!query.trim()) {
@@ -36,7 +63,7 @@ export async function searchArtists(
  */
 export async function searchTracks(
   query: string,
-  limit: number = 10,
+  limit: number = SPOTIFY_SEARCH_PAGE_SIZE,
   offset: number = 0
 ): Promise<TrackSearchResult> {
   if (!query.trim()) {

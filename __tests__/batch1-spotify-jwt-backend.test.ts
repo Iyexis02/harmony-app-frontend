@@ -124,20 +124,19 @@ describe('JWT callback — uses spotifyUser.token from backend response', () => 
     expect(source).not.toMatch(/generateToken\s*\(/);
   });
 
-  it('NextAuth route file reads spotifyUser.token', () => {
+  // The two assertions that used to live here required the Spotify sign-in branch
+  // (`token.appJwt = spotifyUser.token` / `token.userId = spotifyUser.userId`). That
+  // branch was deleted in August 2026 together with `POST /api/v1/auth/spotify-login`:
+  // Spotify stopped returning `email`, so it can no longer open an account. What
+  // survives of the original intent — the JWT always comes from the backend, never from
+  // the client — is asserted for the one remaining provider below.
+  it('the email/password provider takes its JWT from the backend response', () => {
     const routePath = resolve(__dirname, '../app/api/auth/[...nextauth]/route.ts');
     const source = readFileSync(routePath, 'utf-8');
 
-    // Must assign appJwt from the backend response's token field
-    expect(source).toMatch(/token\.appJwt\s*=\s*spotifyUser\.token/);
-  });
-
-  it('NextAuth route file reads spotifyUser.userId', () => {
-    const routePath = resolve(__dirname, '../app/api/auth/[...nextauth]/route.ts');
-    const source = readFileSync(routePath, 'utf-8');
-
-    // Must assign userId from backend response, not from account.providerAccountId
-    expect(source).toMatch(/token\.userId\s*=\s*spotifyUser\.userId/);
+    expect(source).toMatch(/token\.appJwt\s*=\s*\(user as any\)\.appJwt/);
+    expect(source).toMatch(/token\.userId\s*=\s*user\.id/);
+    expect(source).not.toMatch(/spotifyUser/);
   });
 });
 

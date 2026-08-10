@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, ArrowLeft, CheckCircle, Link as LinkIcon, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle, Loader2 } from 'lucide-react';
 import { signOut, useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { SpotifyIcon } from '@/components/icons/SpotifyIcon';
 
 import { InfoItem, ProfileSection } from '@/app/components/profile';
+import SpotifyConnectionCard from '@/app/components/spotify/SpotifyConnectionCard';
 import { resendVerificationEmail } from '@/app/serverActions/auth';
 import { getCompleteProfile } from '@/app/serverActions/onboarding';
 import { deleteFromCloudinary } from '@/lib/cloudinary';
@@ -27,9 +28,20 @@ import { AUTH_PROVIDER_LABELS, SETTINGS_ACTIONS, SETTINGS_SECTIONS, VALIDATION_M
 const SPOTIFY_CONNECTION_MESSAGES = {
   spotify_connected: 'Spotify account connected successfully!',
   not_authenticated: 'You must be logged in to connect Spotify.',
-  already_spotify: 'You are already using Spotify authentication.',
+  // Reachable only for accounts created through the retired Spotify sign-in: their
+  // Spotify account already *is* the login, so there is nothing to connect. The way
+  // forward is a password, which switches them to email sign-in.
+  already_spotify:
+    'This account still signs in through Spotify, so there is nothing to connect. Set a password to switch to email sign-in.',
+  // The callback rejected the redirect: the `state` cookie was missing, stale or forged
+  // (CSRF/PKCE mismatch). Nothing is wrong with the account — just start over.
+  invalid_state: 'That connection attempt expired or could not be verified. Please try connecting again.',
+  // 409 from POST /auth/connect-spotify: that Spotify account belongs to another user.
+  spotify_taken:
+    'That Spotify account is already linked to a different Harmony account. Disconnect it there first, or link a different Spotify account.',
   spotify_denied: 'Spotify connection was cancelled.',
   no_code: 'No authorization code received from Spotify.',
+  not_configured: 'Spotify is not configured on this deployment. Please contact support.',
   token_exchange_failed: 'Failed to exchange tokens with Spotify.',
   profile_fetch_failed: 'Failed to fetch your Spotify profile.',
   backend_failed: 'Failed to save Spotify connection.',
@@ -58,17 +70,16 @@ export default function SettingsPage() {
   const searchParams = useSearchParams();
 
   // Email verification
-  const [emailVerified, setEmailVerified] = useState<boolean>(() => !!(session as any)?.emailVerified);
+  const [emailVerified, setEmailVerified] = useState<boolean>(() => !!session?.emailVerified);
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Spotify connection
-  const [spotifyLinked, setSpotifyLinked] = useState<boolean>(false);
+  // Spotify connection — the connected/disconnected state itself is server state and
+  // lives in SpotifyConnectionCard; this only carries the OAuth redirect's banner.
   const [spotifyMessage, setSpotifyMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [isConnectingSpotify, setIsConnectingSpotify] = useState(false);
 
   // Delete account
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -79,15 +90,8 @@ export default function SettingsPage() {
 
   // Sync emailVerified from session once it loads
   useEffect(() => {
-    if (session) setEmailVerified(!!(session as any).emailVerified);
+    if (session) setEmailVerified(!!session.emailVerified);
   }, [session]);
-
-  // Bootstrap spotifyLinked from user-scoped localStorage key once session is known
-  useEffect(() => {
-    const uid = session?.user?.id;
-    if (!uid || typeof window === 'undefined') return;
-    setSpotifyLinked(localStorage.getItem(`spotifyLinked:${uid}`) === 'true');
-  }, [session?.user?.id]);
 
   // Cooldown cleanup
   useEffect(() => () => { if (cooldownRef.current) clearInterval(cooldownRef.current); }, []);
@@ -104,18 +108,18 @@ export default function SettingsPage() {
   useEffect(() => {
     const success = searchParams.get('success');
     const error = searchParams.get('error');
-    const message = searchParams.get('message');
 
     if (success === 'spotify_connected') {
       setSpotifyMessage({ type: 'success', text: SPOTIFY_CONNECTION_MESSAGES.spotify_connected });
-      setSpotifyLinked(true);
-      if (session?.user?.id) localStorage.setItem(`spotifyLinked:${session.user.id}`, 'true');
       router.replace('/profile/settings');
     } else if (error) {
+      // Only keys from this table are ever rendered. The callback used to forward the
+      // upstream text as a `message` query param, which let any crafted link display
+      // arbitrary copy inside our error banner.
       const errorKey = error as keyof typeof SPOTIFY_CONNECTION_MESSAGES;
       setSpotifyMessage({
         type: 'error',
-        text: SPOTIFY_CONNECTION_MESSAGES[errorKey] || message || SPOTIFY_CONNECTION_MESSAGES.unknown,
+        text: SPOTIFY_CONNECTION_MESSAGES[errorKey] ?? SPOTIFY_CONNECTION_MESSAGES.unknown,
       });
       setTimeout(() => router.replace('/profile/settings'), 100);
     }
@@ -170,13 +174,8 @@ export default function SettingsPage() {
     }
   };
 
-  const handleConnectSpotify = () => {
-    setIsConnectingSpotify(true);
-    window.location.href = '/api/spotify/connect';
-  };
-
   const handleDeleteAccount = async () => {
-    const authProvider = (session as any).authProvider as string;
+    const authProvider = session.authProvider;
     const isEmail = authProvider === 'EMAIL';
 
     if (isEmail && !deletePassword) return;
@@ -186,7 +185,7 @@ export default function SettingsPage() {
     setDeletePasswordError(null);
     let wrongPassword = false;
     try {
-      const token = (session as any).accessToken;
+      const token = session.accessToken;
 
       // Fetch photos before deletion while the profile (and session) still exist.
       // Best-effort: if the fetch fails we still proceed with account deletion.
@@ -265,9 +264,9 @@ export default function SettingsPage() {
               <div className="bg-muted/50 rounded-lg p-4">
                 <p className="text-sm text-muted-foreground mb-2">Authentication Method</p>
                 <div className="flex items-center gap-2">
-                  {(session as any).authProvider === 'SPOTIFY' ? (
+                  {session.authProvider === 'SPOTIFY' ? (
                     <>
-                      <SpotifyIcon className="h-5 w-5 text-[#1DB954]" />
+                      <SpotifyIcon className="h-5 w-5" style={{ color: '#1DB954' }} />
                       <p className="text-foreground font-medium">{AUTH_PROVIDER_LABELS.SPOTIFY}</p>
                     </>
                   ) : (
@@ -277,6 +276,12 @@ export default function SettingsPage() {
                     </>
                   )}
                 </div>
+                {session.authProvider === 'SPOTIFY' && (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Signing in with Spotify has been retired. Set a password below to move this account to
+                    email sign-in — nothing about your music profile changes.
+                  </p>
+                )}
               </div>
 
               <div className="bg-muted/50 rounded-lg p-4">
@@ -311,15 +316,15 @@ export default function SettingsPage() {
           {/* Security Settings */}
           <ProfileSection title={SETTINGS_SECTIONS.SECURITY.title} icon={SETTINGS_SECTIONS.SECURITY.icon}>
             <div className="space-y-3">
-              {(session as any).authProvider === 'EMAIL' && (
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => router.push('/forgot-password')}>
-                  <SETTINGS_ACTIONS.CHANGE_PASSWORD.icon className="w-4 h-4 mr-2" />
-                  {SETTINGS_ACTIONS.CHANGE_PASSWORD.label}
-                </Button>
-              )}
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => router.push('/forgot-password')}>
+                <SETTINGS_ACTIONS.CHANGE_PASSWORD.icon className="w-4 h-4 mr-2" />
+                {session.authProvider === 'SPOTIFY'
+                  ? 'Set a password (unlocks email sign-in)'
+                  : SETTINGS_ACTIONS.CHANGE_PASSWORD.label}
+              </Button>
 
               <Button variant="outline" className="w-full justify-start" onClick={() => signOut({ callbackUrl: '/' })}>
                 <SETTINGS_ACTIONS.SIGN_OUT.icon className="w-4 h-4 mr-2" />
@@ -328,70 +333,10 @@ export default function SettingsPage() {
             </div>
           </ProfileSection>
 
-          {/* Spotify Connection */}
-          {(session as any).authProvider === 'EMAIL' && (
-            <Card className="p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <LinkIcon className="h-5 w-5 text-primary" />
-                <h2 className="text-xl font-semibold text-foreground">Connected Accounts</h2>
-              </div>
+          {/* Spotify Connection — rendered for legacy SPOTIFY accounts too, where it
+              explains the password migration instead of offering connect/disconnect. */}
+          <SpotifyConnectionCard authProvider={session.authProvider} message={spotifyMessage} />
 
-              <div className="space-y-4">
-                {spotifyMessage && (
-                  <div
-                    className={`flex items-start gap-2 p-3 rounded-lg ${
-                      spotifyMessage.type === 'success'
-                        ? 'bg-green-500/10 border border-green-500/20'
-                        : 'bg-destructive/10 border border-destructive/20'
-                    }`}>
-                    {spotifyMessage.type === 'success' ? (
-                      <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
-                    ) : (
-                      <AlertCircle className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
-                    )}
-                    <p
-                      className={`text-sm ${
-                        spotifyMessage.type === 'success' ? 'text-green-500' : 'text-destructive'
-                      }`}>
-                      {spotifyMessage.text}
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <SpotifyIcon className="h-8 w-8 text-[#1DB954]" />
-                    <div>
-                      <p className="font-medium">Spotify</p>
-                      <p className="text-sm text-muted-foreground">
-                        {spotifyLinked ? 'Connected' : 'Not connected'}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    onClick={handleConnectSpotify}
-                    disabled={isConnectingSpotify || spotifyLinked}>
-                    {isConnectingSpotify ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Connecting...
-                      </>
-                    ) : spotifyLinked ? (
-                      'Connected'
-                    ) : (
-                      'Connect'
-                    )}
-                  </Button>
-                </div>
-
-                <p className="text-sm text-muted-foreground">
-                  Connect your Spotify account to enhance your music preferences and get better matches based on your
-                  listening history.
-                </p>
-              </div>
-            </Card>
-          )}
 
           {/* Privacy Settings */}
           <ProfileSection title={SETTINGS_SECTIONS.PRIVACY.title} icon={SETTINGS_SECTIONS.PRIVACY.icon}>
@@ -450,7 +395,7 @@ export default function SettingsPage() {
               This action is permanent and cannot be undone. All your matches, preferences, and profile data will be deleted immediately.
             </DialogDescription>
           </DialogHeader>
-          {(session as any).authProvider === 'EMAIL' ? (
+          {session.authProvider === 'EMAIL' ? (
             <div className="py-2 space-y-2">
               <label className="text-sm text-foreground">
                 Enter your password to confirm deletion
@@ -492,7 +437,7 @@ export default function SettingsPage() {
               onClick={handleDeleteAccount}
               disabled={
                 isDeleting ||
-                ((session as any).authProvider === 'EMAIL'
+                (session.authProvider === 'EMAIL'
                   ? !deletePassword
                   : deleteConfirmText !== 'DELETE')
               }>

@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { SpotifyAttribution } from '@/app/components/spotify/SpotifyAttribution';
 import { UserTopTracks } from '@/types';
 
 type TopTracksProps = {
@@ -7,13 +8,12 @@ type TopTracksProps = {
 };
 
 const TopTracks = ({ mostListenedTracks }: TopTracksProps) => {
-  console.log('mostListenedTracks', mostListenedTracks.items);
   return (
     <>
       <div>
         {mostListenedTracks?.items?.map((item) => {
           return (
-            <div className="flex flex-row gap-4">
+            <div key={item.id} className="flex flex-row gap-4">
               <div className="w-1/3">
                 <p className="mr-40"> {item.name} </p>
               </div>
@@ -27,6 +27,11 @@ const TopTracks = ({ mostListenedTracks }: TopTracksProps) => {
           );
         })}
       </div>
+      {/* Track names and ordering come from Spotify and are rendered for display only —
+          nothing here is persisted (Spotify Developer Terms). */}
+      <SpotifyAttribution className="mt-6" href="https://www.spotify.com" linkLabel="spotify.com">
+        Your top tracks, provided by Spotify.
+      </SpotifyAttribution>
       <a href="/profile" className="mt-9">
         {' '}
         back to profile{' '}

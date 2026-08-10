@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Search, Sparkles, ChevronDown, ChevronUp, Loader2, Headphones } from 'lucide-react';
 import { formatEnumValue } from '@/lib/profileHelpers';
+import { SpotifyAttribution } from '@/app/components/spotify/SpotifyAttribution';
 import SectionHeader from '../SectionHeader';
 
 const schema = z.object({
@@ -150,7 +151,7 @@ export default function MusicPreferencesStep({ data, onNext, onBack }: Props) {
       />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           {/* Genre Selection */}
           <FormField
             control={form.control}
@@ -196,6 +197,11 @@ export default function MusicPreferencesStep({ data, onNext, onBack }: Props) {
                             </Badge>
                           ))}
                         </div>
+                        {/* These come straight from the connected Spotify account's top
+                            artists, so the source has to be named (Spotify Developer Terms). */}
+                        <SpotifyAttribution className="mt-2" href="https://www.spotify.com" linkLabel="spotify.com">
+                          Recommended from your Spotify listening history.
+                        </SpotifyAttribution>
                       </div>
                     )}
 
@@ -204,7 +210,8 @@ export default function MusicPreferencesStep({ data, onNext, onBack }: Props) {
                         <p className="text-sm font-medium">Pick genres that define your taste</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           Select from the categories below — the more you pick, the better your matches will be.
-                          You can also connect Spotify later in Settings for automatic recommendations.
+                          Connecting Spotify is entirely optional: your account is an email account, and you can
+                          link Spotify later in Settings to have genres synced for you.
                         </p>
                       </div>
                     )}

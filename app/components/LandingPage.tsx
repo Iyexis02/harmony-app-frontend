@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { Music, Heart, Users, Headphones } from 'lucide-react';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
 
-import { SpotifyIcon } from '@/components/icons/SpotifyIcon';
 
 const wrap: CSSProperties = {
   maxWidth: 1120,
@@ -198,11 +197,11 @@ export default function LandingPage() {
               style={{ ...btnBase, ...sizeXL, ...primaryGoldBtn, width: '100%' }}>
               Begin with email
             </Link>
+            {/* Sign-in is email-only; the Spotify mark would read as a Spotify login. */}
             <Link
               href="/login"
               style={{ ...btnBase, ...sizeXL, ...secondaryBtn, width: '100%' }}>
-              <SpotifyIcon className="h-5 w-5" />
-              Already here? Sign in and link Spotify
+              Already here? Sign in
             </Link>
             <p
               className="v-mono"

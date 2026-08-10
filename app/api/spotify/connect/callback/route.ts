@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
-import { STATE_COOKIE, VERIFIER_COOKIE } from '@/app/api/spotify/connect/route';
+import { CONNECT_COOKIE_PATH, STATE_COOKIE, VERIFIER_COOKIE } from '@/app/api/spotify/connect/route';
 import { connectSpotify } from '@/app/serverActions/auth';
 
 /**
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if ((session as any).authProvider === 'SPOTIFY') {
+  if (session.authProvider === 'SPOTIFY') {
     return NextResponse.redirect(
       new URL('/profile/settings?error=already_spotify', process.env.NEXTAUTH_URL!)
     );
@@ -49,8 +49,11 @@ export async function GET(request: NextRequest) {
   const cookieStore = await cookies();
   const expectedState = cookieStore.get(STATE_COOKIE)?.value;
   const codeVerifier = cookieStore.get(VERIFIER_COOKIE)?.value;
-  cookieStore.delete(STATE_COOKIE);
-  cookieStore.delete(VERIFIER_COOKIE);
+  // Both cookies were written with `path: CONNECT_COOKIE_PATH`. Deleting by name alone
+  // expires a cookie on the default path `/`, which does not match — the scoped pair
+  // would survive until its 10-minute maxAge and stay replayable.
+  cookieStore.delete({ name: STATE_COOKIE, path: CONNECT_COOKIE_PATH });
+  cookieStore.delete({ name: VERIFIER_COOKIE, path: CONNECT_COOKIE_PATH });
 
   if (!expectedState || !state || state !== expectedState || !codeVerifier) {
     console.error('Spotify connect callback rejected: state/verifier mismatch');
@@ -118,11 +121,14 @@ export async function GET(request: NextRequest) {
 
     if (!result.ok) {
       console.error('Backend connection failed:', result.error);
+      // 409 CONFLICT means this Spotify account is already linked to a different Harmony
+      // account — a dead end the user can act on, so it gets its own message instead of
+      // the generic failure. The backend's own text is deliberately not forwarded in the
+      // URL: everything shown on the settings page comes from a fixed message table, so
+      // a hand-crafted link cannot put arbitrary text in front of the user.
+      const reason = result.error.status === 409 ? 'spotify_taken' : 'backend_failed';
       return NextResponse.redirect(
-        new URL(
-          `/profile/settings?error=backend_failed&message=${encodeURIComponent(result.error.message)}`,
-          process.env.NEXTAUTH_URL!
-        )
+        new URL(`/profile/settings?error=${reason}`, process.env.NEXTAUTH_URL!)
       );
     }
 
@@ -130,13 +136,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(
       new URL('/profile/settings?success=spotify_connected', process.env.NEXTAUTH_URL!)
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Spotify connection error:', error);
     return NextResponse.redirect(
-      new URL(
-        `/profile/settings?error=unknown&message=${encodeURIComponent(error.message)}`,
-        process.env.NEXTAUTH_URL!
-      )
+      new URL('/profile/settings?error=unknown', process.env.NEXTAUTH_URL!)
     );
   }
 }

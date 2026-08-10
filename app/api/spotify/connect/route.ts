@@ -17,6 +17,8 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route';
  */
 export const STATE_COOKIE = 'spotify_connect_state';
 export const VERIFIER_COOKIE = 'spotify_connect_verifier';
+/** Both cookies are scoped to this path — deleting them requires passing it back. */
+export const CONNECT_COOKIE_PATH = '/api/spotify/connect';
 
 function base64url(buffer: Buffer): string {
   return buffer.toString('base64url');
@@ -25,19 +27,28 @@ function base64url(buffer: Buffer): string {
 export async function GET() {
   const session = await getServerSession(authOptions);
 
+  // This route is reached by a full-page navigation, so failures have to land the user
+  // somewhere readable — a raw JSON body in the address bar is a dead end.
   if (!session) {
-    return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+    return NextResponse.redirect(
+      new URL('/login?callbackUrl=/profile/settings', process.env.NEXTAUTH_URL!)
+    );
   }
 
-  if ((session as any).authProvider === 'SPOTIFY') {
-    return NextResponse.json({ error: 'Already using Spotify authentication' }, { status: 400 });
+  if (session.authProvider === 'SPOTIFY') {
+    return NextResponse.redirect(
+      new URL('/profile/settings?error=already_spotify', process.env.NEXTAUTH_URL!)
+    );
   }
 
   const spotifyClientId = process.env.SPOTIFY_CLIENT_ID;
   const callbackUrl = `${process.env.NEXTAUTH_URL}/api/spotify/connect/callback`;
 
   if (!spotifyClientId) {
-    return NextResponse.json({ error: 'Spotify not configured' }, { status: 500 });
+    console.error('SPOTIFY_CLIENT_ID is not configured');
+    return NextResponse.redirect(
+      new URL('/profile/settings?error=not_configured', process.env.NEXTAUTH_URL!)
+    );
   }
 
   // Minimum scopes: the app only reads the user's top artists (for genres) and the
@@ -66,7 +77,7 @@ export async function GET() {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax' as const,
-    path: '/api/spotify/connect',
+    path: CONNECT_COOKIE_PATH,
     maxAge: 600, // the authorization round trip is short-lived
   };
   cookieStore.set(STATE_COOKIE, state, cookieOptions);
