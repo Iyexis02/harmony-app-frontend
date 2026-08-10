@@ -126,7 +126,7 @@ export default function PrivacySettingsStep({ data, onComplete, onBack }: Props)
       </p>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <div className="space-y-4">
             <div>
               <h3 className="text-sm font-medium mb-3">Profile Visibility</h3>

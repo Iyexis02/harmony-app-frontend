@@ -4,6 +4,8 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
+
+import { useHydrated } from '@/app/hooks/useHydrated';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Lock, ArrowRight, Loader2, CheckCircle, AlertCircle, XCircle, Eye, EyeOff } from 'lucide-react';
@@ -52,6 +54,10 @@ function ResetPasswordContent() {
   const token = searchParams.get('token');
 
   const [isLoading, setIsLoading] = useState(false);
+
+  // Guards the pre-hydration native submit (see useHydrated).
+
+  const hydrated = useHydrated();
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isInvalidToken, setIsInvalidToken] = useState(false);
@@ -255,8 +261,11 @@ function ResetPasswordContent() {
           )}
 
           {/* Form */}
+          {/* method="post" on the form below: before hydration the browser falls back to a
+              native submit, and a GET would put every field in the URL, the history and
+              the server log. */}
           {!isSuccess && (
-            <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
+            <form method="post" onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="password" className="text-sm font-medium text-foreground">
                   New Password
@@ -324,7 +333,7 @@ function ResetPasswordContent() {
               <Button
                 type="submit"
                 size="lg"
-                disabled={isLoading}
+                disabled={isLoading || !hydrated}
                 className="w-full py-6 rounded-full v-cta-gold"
               >
                 {isLoading ? (

@@ -4,6 +4,8 @@ import { Suspense, useState } from 'react';
 import { signIn, getSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+
+import { useHydrated } from '@/app/hooks/useHydrated';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { Music, Mail, Lock, AlertCircle, Loader2 } from 'lucide-react';
@@ -13,7 +15,6 @@ import { RegistrationStage } from '@/app/enums/user/userEnum';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 
 export default function LoginPage() {
   return (
@@ -34,6 +35,10 @@ function LoginContent() {
   const callbackUrl = searchParams.get('callbackUrl') || '/discover';
 
   const [isLoading, setIsLoading] = useState(false);
+
+  // Guards the pre-hydration native submit (see useHydrated).
+
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
 
   const form = useForm<LoginFormData>({
@@ -144,14 +149,29 @@ function LoginContent() {
 
           {/* Error Message */}
           {error && (
-            <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
-              <AlertCircle className="h-5 w-5 text-destructive mt-0.5 flex-shrink-0" />
-              <p className="text-sm text-destructive">{error}</p>
+            <div className="space-y-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-5 w-5 text-destructive mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-destructive">{error}</p>
+              </div>
+              {/* Accounts opened through the retired Spotify sign-in have no password, so
+                  they land here too. The backend deliberately returns the same generic
+                  INVALID_CREDENTIALS for them, so this hint must stay generic — it never
+                  reveals whether a given address is one of those accounts. */}
+              <p className="text-sm text-muted-foreground pl-7">
+                Used to sign in with Spotify? That option has been retired.{' '}
+                <Link href="/forgot-password" className="text-primary hover:underline">
+                  Set a password
+                </Link>{' '}
+                with the email on your account — your Spotify link and synced genres are kept.
+              </p>
             </div>
           )}
 
           {/* Login Form */}
-          <form onSubmit={form.handleSubmit(handleLogin)} className="space-y-4">
+          {/* method="post": before hydration the browser falls back to a native submit, and a
+          GET would put every field in the URL, the history and the server log. */}
+          <form method="post" onSubmit={form.handleSubmit(handleLogin)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="login-email" className="text-sm font-medium text-foreground">
                 Email
@@ -201,7 +221,7 @@ function LoginContent() {
             <Button
               type="submit"
               size="lg"
-              disabled={isLoading}
+              disabled={isLoading || !hydrated}
               className="w-full py-6 rounded-full v-cta-gold">
               {isLoading ? (
                 <>

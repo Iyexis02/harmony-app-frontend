@@ -4,6 +4,8 @@ import { Suspense, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+
+import { useHydrated } from '@/app/hooks/useHydrated';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { Music, Mail, Lock, User, AlertCircle, CheckCircle, Circle, Loader2 } from 'lucide-react';
@@ -15,7 +17,6 @@ import { ErrorCode } from '@/types/error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 
 export default function RegisterPage() {
   return (
@@ -34,6 +35,10 @@ function RegisterContent() {
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(false);
+
+  // Guards the pre-hydration native submit (see useHydrated).
+
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const [emailExists, setEmailExists] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -185,7 +190,9 @@ function RegisterContent() {
           )}
 
           {/* Register Form */}
-          <form onSubmit={form.handleSubmit(handleRegister)} className="space-y-4">
+          {/* method="post": before hydration the browser falls back to a native submit, and a
+          GET would put every field in the URL, the history and the server log. */}
+          <form method="post" onSubmit={form.handleSubmit(handleRegister)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="register-name" className="text-sm font-medium text-foreground">
                 Full Name
@@ -285,7 +292,7 @@ function RegisterContent() {
             <Button
               type="submit"
               size="lg"
-              disabled={isLoading}
+              disabled={isLoading || !hydrated}
               className="w-full py-6 rounded-full v-cta-gold">
               {isLoading ? (
                 <>
