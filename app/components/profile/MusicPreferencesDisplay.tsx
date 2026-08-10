@@ -7,7 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { Music, Edit, Sparkles, User } from 'lucide-react';
+import { Music, Edit, User } from 'lucide-react';
+import { SpotifyAttribution, SpotifySourceMark } from '@/app/components/spotify/SpotifyAttribution';
+import { isSpotifySourcedGenre } from '@/lib/spotifyConnection';
 
 type Props = {
   showEditButton?: boolean;
@@ -150,7 +152,7 @@ export default function MusicPreferencesDisplay({
 
   const topGenres = preferences.slice(0, 5);
   const otherGenres = preferences.slice(5, limit);
-  const hasSpotifySource = preferences.some((p) => p.source === 'spotify_derived');
+  const hasSpotifySource = preferences.some((p) => isSpotifySourcedGenre(p.source));
   const hasManualSource = preferences.some((p) => p.source === 'manual_selection');
 
   if (compact) {
@@ -231,8 +233,8 @@ export default function MusicPreferencesDisplay({
                     <span className="font-medium truncate">
                       {pref.genreDisplayName}
                     </span>
-                    {pref.source === 'spotify_derived' && (
-                      <Sparkles className="h-3 w-3 text-green-600 flex-shrink-0" aria-label="From Spotify" />
+                    {isSpotifySourcedGenre(pref.source) && (
+                      <SpotifySourceMark className="flex-shrink-0" label="Derived from Spotify" />
                     )}
                     {pref.source === 'manual_selection' && (
                       <User className="h-3 w-3 text-blue-600 flex-shrink-0" aria-label="Manually selected" />
@@ -272,29 +274,22 @@ export default function MusicPreferencesDisplay({
           </>
         )}
 
-        {/* Source Indicator */}
+        {/* Source Indicator — Spotify-sourced rows must say so (Spotify Developer Terms) */}
         <Separator />
-        <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-          {hasSpotifySource && hasManualSource && (
-            <>
-              <Sparkles className="h-3 w-3 text-green-600" />
-              <span>Spotify</span>
-              <span>+</span>
-              <User className="h-3 w-3 text-blue-600" />
-              <span>Manual</span>
-            </>
-          )}
-          {hasSpotifySource && !hasManualSource && (
-            <>
-              <Sparkles className="h-3 w-3 text-green-600" />
-              <span>From Spotify listening history</span>
-            </>
-          )}
-          {!hasSpotifySource && hasManualSource && (
-            <>
-              <User className="h-3 w-3 text-blue-600" />
-              <span>Manually selected</span>
-            </>
+        <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
+          {hasSpotifySource ? (
+            <SpotifyAttribution href="https://www.spotify.com" linkLabel="spotify.com">
+              {hasManualSource
+                ? 'Genres marked with the Spotify logo are derived from your Spotify listening history; the rest you picked yourself.'
+                : 'These genres are derived from your Spotify listening history.'}
+            </SpotifyAttribution>
+          ) : (
+            hasManualSource && (
+              <div className="flex items-center gap-2">
+                <User className="h-3 w-3 text-blue-600" />
+                <span>Manually selected</span>
+              </div>
+            )
           )}
         </div>
       </CardContent>

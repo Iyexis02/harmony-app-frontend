@@ -4,6 +4,8 @@ import { Suspense, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+
+import { useHydrated } from '@/app/hooks/useHydrated';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { Music, Mail, Lock, User, AlertCircle, CheckCircle, Circle, Loader2 } from 'lucide-react';
@@ -12,11 +14,9 @@ import { registerSchema, type RegisterFormData, getPasswordRequirements } from '
 import { registerWithEmail } from '@/app/serverActions/auth';
 import { applyBackendErrors } from '@/lib/formErrors';
 import { ErrorCode } from '@/types/error';
-import { SpotifyIcon } from '@/components/icons/SpotifyIcon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 
 export default function RegisterPage() {
   return (
@@ -35,6 +35,10 @@ function RegisterContent() {
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(false);
+
+  // Guards the pre-hydration native submit (see useHydrated).
+
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const [emailExists, setEmailExists] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -98,10 +102,6 @@ function RegisterContent() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleSpotifySignIn = () => {
-    signIn('spotify', { callbackUrl: '/onboarding' });
   };
 
   return (
@@ -189,26 +189,10 @@ function RegisterContent() {
             </div>
           )}
 
-          {/* Spotify OAuth Button */}
-          <Button
-            onClick={handleSpotifySignIn}
-            size="lg"
-            disabled={isLoading}
-            className="w-full bg-[#1DB954] hover:bg-[#1ed760] text-white font-semibold py-6 rounded-lg shadow-md hover:shadow-lg transition-all duration-300 flex items-center justify-center gap-3">
-            <SpotifyIcon className="h-6 w-6" />
-            Continue with Spotify
-          </Button>
-
-          {/* Divider */}
-          <div className="relative">
-            <Separator className="my-4" />
-            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-sm text-muted-foreground">
-              or
-            </span>
-          </div>
-
           {/* Register Form */}
-          <form onSubmit={form.handleSubmit(handleRegister)} className="space-y-4">
+          {/* method="post": before hydration the browser falls back to a native submit, and a
+          GET would put every field in the URL, the history and the server log. */}
+          <form method="post" onSubmit={form.handleSubmit(handleRegister)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="register-name" className="text-sm font-medium text-foreground">
                 Full Name
@@ -308,7 +292,7 @@ function RegisterContent() {
             <Button
               type="submit"
               size="lg"
-              disabled={isLoading}
+              disabled={isLoading || !hydrated}
               className="w-full py-6 rounded-full v-cta-gold">
               {isLoading ? (
                 <>

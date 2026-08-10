@@ -127,7 +127,7 @@ export default function PersonalityStep({ data, onNext, onBack }: Props) {
       />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
           <FormField
             control={form.control}
             name="bio"

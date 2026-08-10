@@ -152,7 +152,7 @@ export function LocationSection({ profile, onSuccess, onError }: Props) {
             </h2>
 
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <div className="space-y-4">
                   <Button
                     type="button"

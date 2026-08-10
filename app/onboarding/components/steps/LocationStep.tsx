@@ -145,7 +145,7 @@ export default function LocationStep({ data, onNext, onBack }: Props) {
       />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <div className="space-y-4">
             <Button
               type="button"

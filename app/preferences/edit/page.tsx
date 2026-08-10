@@ -1,12 +1,14 @@
 'use client';
 
-import { ArrowLeft, Music, Plus, RefreshCw, Search, Sparkles, Trash2, User } from 'lucide-react';
+import { ArrowLeft, Music, Plus, RefreshCw, Search, Trash2, User } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { SpotifyAttribution, SpotifySourceMark } from '@/app/components/spotify/SpotifyAttribution';
 import { usePreferences } from '@/app/hooks/usePreferences';
+import { isSpotifySourcedGenre } from '@/lib/spotifyConnection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,7 +54,7 @@ export default function EditPreferencesPage() {
   const [weight, setWeight] = useState<number>(1.0);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [syncResult, setSyncResult] = useState<string | null>(null);
+  const [syncResult, setSyncResult] = useState<{ text: string; ok: boolean } | null>(null);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [clearConfirm, setClearConfirm] = useState(false);
 
@@ -70,8 +72,19 @@ export default function EditPreferencesPage() {
     const result = await syncSpotify(false);
     setSyncing(false);
     if (result && typeof result !== 'boolean') {
-      setSyncResult(`Synced ${result.genreCount} genres from Spotify!`);
-      setTimeout(() => setSyncResult(null), 5000);
+      // The backend answers `success: true` even when it derived nothing — confirmed live
+      // against a healthy connection, because Spotify now returns empty `genres[]` for most
+      // artists (see BACKEND_BRIEFING_spotify-genres-empty.md). "Synced 0 genres!" in the
+      // success style read like it had worked, so an empty result is styled as a warning.
+      setSyncResult(
+        result.genreCount > 0
+          ? { text: `Synced ${result.genreCount} genres from Spotify!`, ok: true }
+          : {
+              text: 'Spotify returned no genres for your listening history. Add the genres you care about manually below — an empty music profile scores 0 in matching.',
+              ok: false,
+            }
+      );
+      setTimeout(() => setSyncResult(null), 8000);
     }
   };
 
@@ -118,6 +131,11 @@ export default function EditPreferencesPage() {
     [filteredGenres, preferences]
   );
 
+  const hasSpotifySourcedGenres = useMemo(
+    () => preferences.some((p) => isSpotifySourcedGenre(p.source)),
+    [preferences]
+  );
+
   if (!session) {
     return null;
   }
@@ -137,8 +155,13 @@ export default function EditPreferencesPage() {
 
         {/* Sync result banner */}
         {syncResult && (
-          <div className="mb-4 bg-green-500/10 border border-green-500/20 text-green-700 px-4 py-3 rounded-lg text-sm">
-            {syncResult}
+          <div
+            className={`mb-4 px-4 py-3 rounded-lg text-sm border ${
+              syncResult.ok
+                ? 'bg-green-500/10 border-green-500/20 text-green-700'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-700'
+            }`}>
+            {syncResult.text}
           </div>
         )}
 
@@ -277,7 +300,9 @@ export default function EditPreferencesPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold truncate">{pref.genreDisplayName}</span>
-                        {pref.source === 'spotify_derived' && <Sparkles className="h-4 w-4 text-green-600 shrink-0" />}
+                        {isSpotifySourcedGenre(pref.source) && (
+                          <SpotifySourceMark className="shrink-0" label="Derived from Spotify" />
+                        )}
                         {pref.source === 'manual_selection' && <User className="h-4 w-4 text-blue-600 shrink-0" />}
                       </div>
                       <div className="flex items-center gap-2 mt-1">
@@ -309,9 +334,9 @@ export default function EditPreferencesPage() {
             <CardTitle className="text-base">Tips</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground space-y-2">
-            <p>
-              <Sparkles className="h-4 w-4 inline text-green-600" /> <strong>Spotify Sync:</strong> Automatically
-              extracts genres from your listening history
+            <p className="flex items-center gap-2">
+              <SpotifySourceMark label="Spotify" /> <span><strong>Spotify Sync:</strong> Automatically extracts genres
+              from your listening history</span>
             </p>
             <p>
               <User className="h-4 w-4 inline text-blue-600" /> <strong>Manual Selection:</strong> Add genres you enjoy
@@ -321,6 +346,14 @@ export default function EditPreferencesPage() {
               <Music className="h-4 w-4 inline text-primary" /> <strong>Hybrid Approach:</strong> Combine Spotify sync
               with manual additions for best results
             </p>
+            {/* Attribution belongs to displayed Spotify content, so it only appears while
+                some of the listed genres actually came from Spotify. After a disconnect the
+                list is manual-only and the claim would be false. */}
+            {hasSpotifySourcedGenres && (
+              <SpotifyAttribution className="pt-2" href="https://www.spotify.com" linkLabel="spotify.com">
+                Synced genres are derived from your Spotify listening history.
+              </SpotifyAttribution>
+            )}
           </CardContent>
         </Card>
       </div>

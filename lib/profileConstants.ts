@@ -210,11 +210,15 @@ export const VALIDATION_MESSAGES = {
 } as const;
 
 /**
- * Display text for auth providers
+ * Display text for auth providers.
+ *
+ * `SPOTIFY` is no longer a way to sign in — Spotify stopped returning the user's email
+ * in February 2026, so the provider was retired. The label only ever describes accounts
+ * created before that, which migrate to `EMAIL` by setting a password.
  */
 export const AUTH_PROVIDER_LABELS = {
   EMAIL: 'Email/Password',
-  SPOTIFY: 'Spotify',
+  SPOTIFY: 'Spotify (retired sign-in)',
 } as const;
 
 /**

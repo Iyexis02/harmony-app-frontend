@@ -85,7 +85,7 @@ export function PrivacySettingsModal({ open, onOpenChange, initialSettings, onSu
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSave)} className="space-y-4">
+          <form method="post" onSubmit={form.handleSubmit(handleSave)} className="space-y-4">
             <FormField
               control={form.control}
               name="isProfilePublic"

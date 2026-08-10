@@ -1,7 +1,15 @@
 # Spotify Connection Feature
 
-**Last Updated**: 2025-12-17
-**Status**: ✅ Complete - Ready for Testing
+**Last Updated**: 2026-08-09
+**Status**: ✅ Complete — connect, disconnect and migration wired
+
+> **2026 update.** Spotify sign-in no longer exists: Spotify stopped returning `email`
+> from `/v1/me` in February 2026, so an account can only be opened with an email address.
+> Spotify is purely a data connection on an email account. The connect flow now uses
+> PKCE + `state`, requests only the `user-top-read` scope, and the connection state is
+> read from the backend (never from `localStorage`). Accounts created through the old
+> Spotify sign-in migrate by setting a password, which flips them to `EMAIL` and keeps
+> their Spotify link. See `SPOTIFY_SETUP_GUIDE.md` for the dashboard/redirect-URI setup.
 
 ---
 
@@ -300,16 +308,27 @@ export async function connectSpotify(
 4. Click "Connect" button
 5. Verify error message about authentication
 
-#### 4. Spotify User (Should Not See)
-1. Login with Spotify
+#### 4. Legacy `authProvider === 'SPOTIFY'` Account
+1. Sign in with a session minted before Spotify login was retired
 2. Navigate to `/profile/settings`
-3. Verify "Connected Accounts" section NOT visible
+3. Verify the "Connected Accounts" card explains the password migration
+4. Verify there is **no** Connect and **no** Disconnect action (the backend answers
+   400 `INVALID_ARGUMENT` for these accounts)
 
 #### 5. Already Connected
-1. Login with email user who connected Spotify
+1. Login with an email user who connected Spotify
 2. Navigate to `/profile/settings`
-3. Verify button shows "Connected"
-4. Verify button is disabled
+3. Verify the card reads "Connected" (read from the backend, not `localStorage`)
+4. Verify a **Disconnect** action is offered alongside the Spotify attribution
+
+#### 6. Disconnect
+1. As a connected email user, click **Disconnect**
+2. Verify the dialog states that Spotify-derived genres and stored tokens are deleted
+   and manual picks are kept
+3. With zero manual genres, verify the explicit warning that an empty music profile
+   scores 0 (not 50) and the "Pick genres first" action
+4. Confirm → `DELETE /api/v1/users/me/spotify` → 204 → card flips to "Not connected",
+   genre list refetched, toast shown
 
 ---
 
@@ -321,17 +340,18 @@ export async function connectSpotify(
 # Required for Spotify connection
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
-NEXTAUTH_URL=http://localhost:3000
+# 127.0.0.1, not localhost — Spotify rejects `localhost` redirect URIs
+NEXTAUTH_URL=http://127.0.0.1:3000
 
 # Backend API
-BACKEND_API_URL=http://localhost:8080
+BACKEND_API_URL=http://127.0.0.1:8080
 ```
 
 ### Spotify App Settings
 
 **Redirect URIs** (must be configured in Spotify Dashboard):
 ```
-http://localhost:3000/api/spotify/connect/callback
+http://127.0.0.1:3000/api/spotify/connect/callback
 https://yourdomain.com/api/spotify/connect/callback
 ```
 
@@ -350,10 +370,11 @@ const handleConnectSpotify = () => {
 
 ### Checking Connection Status
 
+Server state — read it from the backend, never from a local flag:
+
 ```typescript
-const isSpotifyConnected =
-  session?.authProvider === 'SPOTIFY' ||
-  spotifyMessage?.type === 'success';
+const { status, disconnect } = useSpotifyConnection();
+const linked = isSpotifyLinked(status); // 'connected' | 'expired'
 ```
 
 ### Handling Callback Results
@@ -382,10 +403,10 @@ useEffect(() => {
 ## 🔮 Future Enhancements
 
 ### Backend Integration
-- ✨ Fetch and display Spotify profile data in settings
-- ✨ Show connected Spotify username/email
-- ✨ Disconnect Spotify option
-- ✨ Token refresh status indicator
+- ⬜ `spotifyConnected` flag on the profile payload (see
+  `BACKEND_BRIEFING_spotify-connection-state.md`) so the UI stops probing `/api/v1/user`
+- ✅ Disconnect Spotify option (`DELETE /api/v1/users/me/spotify`)
+- ⬜ Token refresh status indicator
 
 ### UI Improvements
 - ✨ Preview Spotify data before connecting

@@ -1,13 +1,21 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Search, Music, X, Loader2 } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Search, Music, X, Loader2, ExternalLink } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useDebounce } from '@/app/hooks/useDebounce';
-import { searchArtists, getBestImageUrl } from '@/lib/spotify-public-api';
+import {
+  SPOTIFY_SEARCH_PAGE_SIZE,
+  getBestImageUrl,
+  hasMoreSearchResults,
+  searchArtists,
+  spotifyArtistUrl,
+} from '@/lib/spotify-public-api';
 import type { SpotifyArtist, SelectedArtist } from '@/types/spotify-public';
+
+import { SpotifyAttribution } from './SpotifyAttribution';
 
 type Props = {
   selectedArtists: SelectedArtist[];
@@ -25,33 +33,79 @@ export default function ArtistSearch({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SpotifyArtist[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Spotify returns at most SPOTIFY_SEARCH_PAGE_SIZE hits per request, so more results
+  // are reachable only by paging with an offset — never by asking for a bigger limit.
+  // `nextOffset` follows Spotify's paging arithmetic (offset + limit), not the number of
+  // rows kept, so de-duplication can never make us re-request the same page.
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(SPOTIFY_SEARCH_PAGE_SIZE);
 
   const debouncedSearch = useDebounce(searchQuery, 400);
+  /** Latest query, readable from inside an in-flight "load more" without re-binding it. */
+  const debouncedSearchRef = useRef(debouncedSearch);
+  debouncedSearchRef.current = debouncedSearch;
 
   useEffect(() => {
     if (!debouncedSearch.trim()) {
       setSearchResults([]);
+      setHasMore(false);
       return;
     }
+
+    let cancelled = false;
 
     const performSearch = async () => {
       setIsLoading(true);
       setError(null);
 
       try {
-        const result = await searchArtists(debouncedSearch, 10);
+        const result = await searchArtists(debouncedSearch, SPOTIFY_SEARCH_PAGE_SIZE, 0);
+        if (cancelled) return;
         setSearchResults(result.items);
+        setNextOffset(SPOTIFY_SEARCH_PAGE_SIZE);
+        setHasMore(hasMoreSearchResults(result, SPOTIFY_SEARCH_PAGE_SIZE));
       } catch (err) {
+        if (cancelled) return;
         setError('Failed to search artists. Please try again.');
         console.error('Artist search error:', err);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     performSearch();
+    return () => {
+      cancelled = true;
+    };
   }, [debouncedSearch]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (isLoadingMore || !debouncedSearch.trim()) return;
+
+    const requestedFor = debouncedSearch;
+    setIsLoadingMore(true);
+    try {
+      const result = await searchArtists(debouncedSearch, SPOTIFY_SEARCH_PAGE_SIZE, nextOffset);
+      // The query may have moved on while this page was in flight; appending it now
+      // would splice results for the previous search into the new list.
+      if (requestedFor !== debouncedSearchRef.current) return;
+      // Spotify can repeat an entry across page boundaries; de-duplicate on id.
+      setSearchResults((current) => {
+        const seen = new Set(current.map((a) => a.id));
+        return [...current, ...result.items.filter((a) => !seen.has(a.id))];
+      });
+      const requested = nextOffset + SPOTIFY_SEARCH_PAGE_SIZE;
+      setNextOffset(requested);
+      setHasMore(hasMoreSearchResults(result, requested));
+    } catch (err) {
+      setError('Failed to load more artists. Please try again.');
+      console.error('Artist search error:', err);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [debouncedSearch, isLoadingMore, nextOffset]);
 
   const handleSelectArtist = (artist: SpotifyArtist) => {
     // Check if artist is already selected
@@ -74,6 +128,7 @@ export default function ArtistSearch({
     onArtistsChange([...selectedArtists, selectedArtist]);
     setSearchQuery(''); // Clear search after selection
     setSearchResults([]);
+    setHasMore(false);
   };
 
   const handleRemoveArtist = (artistId: string) => {
@@ -121,53 +176,90 @@ export default function ArtistSearch({
                 const isMaxed = selectedArtists.length >= maxSelection;
 
                 return (
-                  <button
-                    key={artist.id}
-                    onClick={() => handleSelectArtist(artist)}
-                    disabled={isSelected || isMaxed}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors ${
-                      isSelected
-                        ? 'bg-primary/10 cursor-default'
-                        : isMaxed
-                        ? 'opacity-50 cursor-not-allowed'
-                        : 'hover:bg-muted cursor-pointer'
-                    }`}
-                  >
-                    {/* Artist Image */}
-                    <div className="w-12 h-12 rounded-lg overflow-hidden bg-muted flex-shrink-0">
-                      {artist.images && artist.images.length > 0 ? (
-                        <img
-                          src={getBestImageUrl(artist.images, 'small')}
-                          alt={artist.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Music className="w-6 h-6 text-muted-foreground" />
-                        </div>
-                      )}
-                    </div>
+                  <div key={artist.id} className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleSelectArtist(artist)}
+                      disabled={isSelected || isMaxed}
+                      className={`flex-1 flex items-center gap-3 p-3 rounded-xl transition-colors ${
+                        isSelected
+                          ? 'bg-primary/10 cursor-default'
+                          : isMaxed
+                          ? 'opacity-50 cursor-not-allowed'
+                          : 'hover:bg-muted cursor-pointer'
+                      }`}
+                    >
+                      {/* Artist Image */}
+                      <div className="w-12 h-12 rounded-lg overflow-hidden bg-muted flex-shrink-0">
+                        {artist.images && artist.images.length > 0 ? (
+                          <img
+                            src={getBestImageUrl(artist.images, 'small')}
+                            alt={artist.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <Music className="w-6 h-6 text-muted-foreground" />
+                          </div>
+                        )}
+                      </div>
 
-                    {/* Artist Info */}
-                    <div className="flex-1 text-left">
-                      <p className="font-medium text-sm">{artist.name}</p>
-                      {artist.genres && artist.genres.length > 0 && (
-                        <p className="text-xs text-muted-foreground truncate">
-                          {artist.genres.slice(0, 3).join(', ')}
-                        </p>
-                      )}
-                    </div>
+                      {/* Artist Info */}
+                      <div className="flex-1 text-left">
+                        <p className="font-medium text-sm">{artist.name}</p>
+                        {artist.genres && artist.genres.length > 0 && (
+                          <p className="text-xs text-muted-foreground truncate">
+                            {artist.genres.slice(0, 3).join(', ')}
+                          </p>
+                        )}
+                      </div>
 
-                    {/* Selected Indicator */}
-                    {isSelected && (
-                      <Badge variant="secondary" className="text-xs">
-                        Selected
-                      </Badge>
-                    )}
-                  </button>
+                      {/* Selected Indicator */}
+                      {isSelected && (
+                        <Badge variant="secondary" className="text-xs">
+                          Selected
+                        </Badge>
+                      )}
+                    </button>
+
+                    {/* Link back to the artist on Spotify (Spotify Developer Terms) */}
+                    <a
+                      href={spotifyArtistUrl(artist)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Open ${artist.name} on Spotify`}
+                      className="p-2 rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      <span className="sr-only">Open {artist.name} on Spotify</span>
+                    </a>
+                  </div>
                 );
               })}
+
+              {hasMore && (
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onClick={handleLoadMore}
+                  disabled={isLoadingMore}
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Loading…
+                    </>
+                  ) : (
+                    'Load more results'
+                  )}
+                </Button>
+              )}
             </div>
+          )}
+
+          {!error && searchResults.length > 0 && (
+            <SpotifyAttribution className="px-3 py-2" href="https://www.spotify.com" linkLabel="spotify.com">
+              Search results provided by Spotify.
+            </SpotifyAttribution>
           )}
         </div>
       )}
@@ -203,6 +295,9 @@ export default function ArtistSearch({
               </Badge>
             ))}
           </div>
+          <SpotifyAttribution href="https://www.spotify.com" linkLabel="spotify.com">
+            Artist names and images provided by Spotify.
+          </SpotifyAttribution>
         </div>
       )}
     </div>
